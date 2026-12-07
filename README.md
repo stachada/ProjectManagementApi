@@ -30,7 +30,10 @@ src/
 tests/
 ├── Ordinis.UnitTests
 ├── Ordinis.IntegrationTests
-└── Ordinis.Benchmarks      # EF Core vs Dapper, mapping, middleware overhead (planned, Phase 9)
+├── Ordinis.AcceptanceTests # Reqnroll (Gherkin) scenarios, one .feature per user-visible behaviour
+├── Ordinis.Testing         # shared test host (WebApplicationFactory + SQL Server container)
+├── Ordinis.Benchmarks      # BenchmarkDotNet: EF Core vs Dapper, mapping, middleware overhead
+└── load/                   # k6 load test scripts
 ```
 
 **Core entities:** `Organization`, `Project`, `Board`, `ProjectTask`, `Comment`, `Attachment`, `User`, `ProjectMember`
@@ -135,12 +138,14 @@ See [docs/CI_CD.md](docs/CI_CD.md) for the full CI/CD workflow reference — wha
 GitHub Actions workflow does, the Docker build, and troubleshooting notes.
 
 **Docker / production** — secrets are passed via environment variables at
-startup (see `docker-compose.yml` and `.env.example`). No secrets live in
+startup (see `docker-compose.yml` and the required `.env` keys in
+[docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md#env-file-docker-compose)). No secrets live in
 image layers or committed files.
 
 ### Run with Docker
 
-Copy `.env.example` to `.env` and fill in your passwords and JWT key, then:
+Create a `.env` file in the repo root with the keys listed in
+[docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md#env-file-docker-compose) (it's gitignored), then:
 
 ```bash
 # Start just the database (recommended for local dev — run the API on the host for hot reload)
@@ -166,19 +171,23 @@ Rider/Visual Studio's built-in HTTP client) — it's updated as each new control
 
 ### Run tests
 
-There are two test projects:
+There are three test projects (plus `Ordinis.Benchmarks` and the k6 scripts in `tests/load/`):
 
 | Project | Covers | Database required |
 | --- | --- | --- |
 | `Ordinis.UnitTests` | Domain logic, command/query handlers, validators, mappers, dispatcher | No — uses EF Core InMemory |
-| `Ordinis.IntegrationTests` | Full HTTP request/response via `WebApplicationFactory` | Yes — real SQL Server or PostgreSQL |
+| `Ordinis.IntegrationTests` | Full HTTP request/response via `WebApplicationFactory` | Docker — starts a disposable SQL Server container (Testcontainers) |
+| `Ordinis.AcceptanceTests` | User-visible scenarios (Reqnroll `.feature` files) | Docker — same as integration tests |
 
 ```bash
-# Run all tests (integration tests require the DB user secret to be set)
+# Run all tests (Docker must be running for integration + acceptance tests)
 dotnet test Ordinis.slnx
 
 # Run only unit tests (no database needed)
 dotnet test tests/Ordinis.UnitTests
+
+# Run one test class
+dotnet test tests/Ordinis.UnitTests --filter "FullyQualifiedName~MoveTaskHandlerTests"
 
 # Run with coverage report
 dotnet test Ordinis.slnx --collect:"XPlat Code Coverage"
